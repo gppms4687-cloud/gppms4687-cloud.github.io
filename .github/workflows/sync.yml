@@ -1,0 +1,35 @@
+name: 블로그 새 글 올리기
+on:
+  schedule:
+    # 09:15~12:45 KST에 30분마다 새 글이 있는지 확인한다.
+    - cron: '15,45 0-3 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/sync.yml']
+permissions:
+  contents: write
+  pages: write
+concurrency:
+  group: sync
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: 공개된 글 가져오기
+        run: |
+          git clone --quiet --depth 1 --branch site https://github.com/gppms4687-cloud/life_open.git /tmp/site
+          test -s /tmp/site/index.html
+          rsync -a --delete --exclude=.git --exclude=.github /tmp/site/ ./
+          git add -A
+          if git diff --cached --quiet; then echo "새로 올릴 글이 없습니다."; exit 0; fi
+          git config user.name "Migongmom publisher"
+          git config user.email "noreply@github.com"
+          git commit -qm "블로그 갱신"
+          git push origin HEAD:main
+          # 자동 토큰으로 올린 변경은 화면 갱신을 부르지 않을 수 있어 직접 요청한다.
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"
